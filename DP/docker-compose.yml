@@ -1,0 +1,116 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: bank_assistant
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d bank_assistant"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  auth_service:
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://app:app@postgres:5432/bank_assistant
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8001:8001"
+
+  banking_service:
+    build:
+      context: .
+      dockerfile: services/banking/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://app:app@postgres:5432/bank_assistant
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8002:8002"
+
+  parser_service:
+    build:
+      context: .
+      dockerfile: services/parser/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://app:app@postgres:5432/bank_assistant
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      PARSER_INTERVAL_SEC: ${PARSER_INTERVAL_SEC:-3600}
+      MYFIN_CITIES: ${MYFIN_CITIES:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    ports:
+      - "8004:8004"
+
+  assistant_service:
+    build:
+      context: .
+      dockerfile: services/assistant/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://app:app@postgres:5432/bank_assistant
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      INTENT_MODEL_PATH: /models/intent_model.joblib
+    volumes:
+      - assistant_models:/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      parser_service:
+        condition: service_started
+    ports:
+      - "8003:8003"
+
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      AUTH_SERVICE_URL: http://auth_service:8001
+      BANKING_SERVICE_URL: http://banking_service:8002
+      ASSISTANT_SERVICE_URL: http://assistant_service:8003
+    depends_on:
+      - auth_service
+      - banking_service
+      - assistant_service
+    ports:
+      - "8000:8000"
+
+  telegram_bot:
+    build:
+      context: .
+      dockerfile: services/telegram_bot/Dockerfile
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      GATEWAY_URL: http://gateway:8000
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  assistant_models:
