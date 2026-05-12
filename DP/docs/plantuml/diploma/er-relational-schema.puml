@@ -1,0 +1,86 @@
+@startuml er-relational-schema
+!include include-skinparams.puml
+
+title ER-диаграмма реляционной схемы БД (PostgreSQL, проект bank assistant)
+
+skinparam linetype ortho
+skinparam roundcorner 0
+skinparam shadowing false
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam arrow {
+  Color #000000
+}
+
+hide circle
+left to right direction
+
+package "Пользователь и связанные сущности" as pkg_user {
+  entity "users" as users {
+    * id : BIGINT <<PK>>
+    --
+    telegram_id : BIGINT <<UK>>
+    username : VARCHAR(255)
+    created_at : TIMESTAMPTZ
+    is_active : BOOLEAN
+  }
+
+  entity "chat_history" as chat_history {
+    * id : BIGINT <<PK>>
+    --
+    user_id : BIGINT <<FK>>
+    role : VARCHAR(16)
+    content : TEXT
+    created_at : TIMESTAMPTZ
+  }
+
+  entity "accounts" as accounts {
+    * id : BIGINT <<PK>>
+    --
+    user_id : BIGINT <<FK>>
+    account_number : VARCHAR(64)
+    currency : VARCHAR(3)
+    balance : NUMERIC(18,4)
+    created_at : TIMESTAMPTZ
+  }
+
+  entity "transactions" as transactions {
+    * id : BIGINT <<PK>>
+    --
+    account_id : BIGINT <<FK>>
+    amount : NUMERIC(18,4)
+    currency : VARCHAR(3)
+    description : TEXT
+    created_at : TIMESTAMPTZ
+  }
+
+  entity "user_cards" as user_cards {
+    * id : BIGINT <<PK>>
+    --
+    user_id : BIGINT <<FK>>
+    bank_name : VARCHAR(255)
+    card_network : VARCHAR(64)
+    card_type : VARCHAR(64)
+    expires_at : DATE
+    expiry_notified_for : DATE
+    expiry_notified_at : TIMESTAMPTZ
+    created_at : TIMESTAMPTZ
+  }
+}
+
+
+users ||--o{ chat_history : "1:N CASCADE"
+users ||--o{ accounts : "1:N CASCADE"
+users ||--o{ user_cards : "1:N CASCADE"
+accounts ||--o{ transactions : "1:N CASCADE"
+
+
+@enduml

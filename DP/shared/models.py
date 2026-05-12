@@ -32,6 +32,7 @@ class User(Base):
 
     chat_messages: Mapped[list["ChatHistory"]] = relationship(back_populates="user")
     accounts: Mapped[list["Account"]] = relationship(back_populates="user")
+    cards: Mapped[list["UserCard"]] = relationship(back_populates="user")
 
 
 class Account(Base):
@@ -97,3 +98,20 @@ class CurrencyRate(Base):
     rate_buy: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     rate_sell: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserCard(Base):
+    __tablename__ = "user_cards"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    bank_name: Mapped[str] = mapped_column(String(255))
+    card_network: Mapped[str] = mapped_column(String(64))
+    card_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expires_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Фиксируем, для какого срока действия уже отправляли напоминание.
+    expiry_notified_for: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expiry_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    user: Mapped["User"] = relationship(back_populates="cards")

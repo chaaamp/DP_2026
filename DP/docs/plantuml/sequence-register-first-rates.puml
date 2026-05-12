@@ -1,0 +1,90 @@
+@startuml sequence-register-first-rates
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontColor #000000
+skinparam sequenceArrowColor #000000
+skinparam sequenceLifeLineBorderColor #000000
+skinparam participantBorderColor #000000
+skinparam actorBorderColor #000000
+skinparam participant {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam database {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam activation {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+
+title Первичная регистрация и быстрый запрос курсов (кнопка города)
+
+autonumber
+
+actor "Пользователь" as U
+participant "Telegram-бот" as TG
+participant "API Gateway" as GW
+participant "Auth Service" as AU
+participant "Assistant Service" as AS
+database "PostgreSQL" as PG
+database "Redis" as RD
+participant "Banking Service" as BK
+
+U -> TG++ : /start или кнопка\n«город · курсы»
+
+alt Только /start (приветствие UI)
+  TG -> GW++ : POST /auth/register
+  GW -> AU++ : /auth/register
+  AU -> PG++ : SELECT User\nпо telegram_id
+  alt Новый пользователь
+    PG --> AU : нет записи
+    AU -> PG : INSERT User
+  else Существующий
+    PG --> AU : User
+  end
+  AU -> AU : create_access_token()
+  AU --> GW-- : JWT
+  GW --> TG-- : 200
+  TG -> U : Приветствие +\nклавиатура\n(без Assistant)
+  deactivate TG
+else Кнопка курса по городу
+  TG -> GW++ : POST /auth/register
+  GW -> AU++ : register
+  AU -> PG++ : upsert User
+  PG --> AU-- : OK
+  AU --> GW-- : JWT
+  GW --> TG-- : access_token
+
+  TG -> GW++ : POST /assistant/chat\n{message = шаблон\nпо slug города}
+  GW -> AS++ : POST /chat
+
+  AS -> PG++ : SELECT история\n(может быть пуста)
+  PG --> AS-- : []
+
+  AS -> RD++ : GET myfin:city:{slug}
+  RD --> AS-- : JSON кэша
+
+  AS -> AS : intent = currency_rate,\n_format_currency_html()
+
+  AS --> GW-- : reply (HTML)
+  GW --> TG-- : JSON
+
+  TG -> GW++ : POST /banking/chat/history
+  GW -> BK++ : сохранение пары\nзапрос — ответ
+  BK -> PG++ : INSERT ChatHistory
+  PG --> BK-- : 201
+  BK --> GW-- : OK
+  GW --> TG-- : Created
+  deactivate TG
+
+  TG -> U : Сообщение(я)\nс parse_mode HTML
+end
+
+caption Рисунок — Диаграмма последовательности первичной регистрации и запроса курсов по кнопке
+
+@enduml

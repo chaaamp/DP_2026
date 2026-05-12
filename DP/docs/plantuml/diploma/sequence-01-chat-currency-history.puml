@@ -1,0 +1,60 @@
+@startuml sequence-01-chat-currency-history
+!include include-skinparams.puml
+
+title Последовательность: запрос курса валюты и сохранение истории чата
+
+autonumber
+
+actor "Пользователь" as U
+participant "Telegram-бот" as TG
+participant "API Gateway" as GW
+participant "Auth Service" as AU
+participant "Assistant Service" as AS
+database "PostgreSQL" as PG
+database "Redis" as RD
+participant "Banking Service" as BK
+
+U -> TG++ : Текст запроса о курсах
+
+opt JWT отсутствует
+  TG -> GW++ : POST /auth/register
+  GW -> AU++ : POST /auth/register
+  AU -> PG++ : SELECT / INSERT User
+  PG --> AU-- : запись
+  AU --> GW-- : access_token
+  GW --> TG-- : 200
+end
+
+TG -> GW++ : POST /assistant/chat\nBearer JWT + {message}
+GW -> GW : verify_user_token()
+GW -> AS++ : POST /chat
+
+AS -> PG++ : SELECT история\n(ChatHistory)
+PG --> AS-- : реплики пользователя
+
+AS -> RD++ : HGETALL\nassistant:user_profile
+RD --> AS-- : счётчики\n(опционально)
+
+AS -> AS : predict intent +\n_merge_entities_with_history()
+
+AS -> RD++ : GET myfin:city:{slug}
+RD --> AS-- : JSON курсов
+
+AS -> AS : _format_currency_html /\nконвертация (при необходимости)
+
+AS --> GW-- : reply + reply_format
+GW --> TG-- : JSON
+
+TG -> GW++ : POST /banking/chat/history
+GW -> BK++ : прокси
+BK -> PG++ : INSERT пара\nсообщений
+PG --> BK-- : OK
+BK --> GW-- : 201
+GW --> TG-- : OK
+deactivate TG
+
+TG -> U : Ответ (HTML/текст)
+
+caption Рисунок — Последовательность запроса курса через ассистента и сохранения истории
+
+@enduml

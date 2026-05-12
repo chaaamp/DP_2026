@@ -53,7 +53,7 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://app:app@postgres:5432/bank_assistant
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      PARSER_INTERVAL_SEC: ${PARSER_INTERVAL_SEC:-3600}
+      PARSER_INTERVAL_SEC: ${PARSER_INTERVAL_SEC:-120}
       MYFIN_CITIES: ${MYFIN_CITIES:-}
     depends_on:
       postgres:

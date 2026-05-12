@@ -1,0 +1,37 @@
+@startuml sequence-04-auth-register-jwt
+!include include-skinparams.puml
+
+title Последовательность: регистрация по Telegram и выдача JWT
+
+autonumber
+
+participant "Telegram-бот" as TG
+participant "API Gateway" as GW
+participant "Auth Service" as AU
+database "PostgreSQL" as PG
+
+TG -> GW++ : POST /auth/register\n{telegram_id, username?}
+note right of GW : Публичный маршрут,\nJWT не проверяется
+
+GW -> AU++ : POST /auth/register
+
+AU -> PG++ : SELECT User\nWHERE telegram_id = ?
+
+alt Пользователь не найден
+  PG --> AU : пусто
+  AU -> PG : INSERT User
+else Уже существует
+  PG --> AU : User
+  opt username изменился
+    AU -> PG : UPDATE username
+  end
+end
+
+AU -> AU : create_access_token\n(user_id, telegram_id)
+AU --> GW-- : 200 {access_token, user_id}
+GW --> TG-- : JSON
+deactivate GW
+
+caption Рисунок — Последовательность выдачи JWT при регистрации по telegram_id
+
+@enduml

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import date
+
 from pydantic import BaseModel, Field
 
 
@@ -29,3 +31,22 @@ class AssistantChatResponse(BaseModel):
     confidence: float | None = None
     # plain — обычный текст; html — разметка Telegram HTML (<b>, <code>, …)
     reply_format: str = "plain"
+
+
+class UserCardCreate(BaseModel):
+    bank_name: str = Field(..., min_length=2, max_length=255)
+    card_network: str = Field(..., min_length=2, max_length=64)
+    card_type: str | None = Field(default=None, max_length=64)
+    expires_at: date | None = None
+
+
+class UserCardOut(BaseModel):
+    id: int
+    bank_name: str
+    card_network: str
+    card_type: str | None = None
+    expires_at: date | None = None
+
+
+class UserCardsOut(BaseModel):
+    cards: list[UserCardOut]

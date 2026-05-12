@@ -1,0 +1,40 @@
+@startuml sequence-02-currency-answer-branches
+!include include-skinparams.puml
+
+title Последовательность: ветвление ответа по курсам внутри Assistant
+
+autonumber
+
+participant "API Gateway" as GW
+participant "Assistant Service" as AS
+database "Redis" as RD
+
+GW -> AS++ : POST /chat\n(intent = currency_rate)
+
+AS -> AS : _resolve_city_slug()\n+ detect_pair_focus()
+
+AS -> RD++ : GET myfin:city:{slug}
+
+alt Ключ пуст или Redis недоступен
+  RD --> AS-- : null / ошибка
+  AS --> GW-- : plain: нет данных /\nкэш недоступен
+  deactivate AS
+else JSON в кэше
+  RD --> AS-- : data (banks, nbrb)
+
+  alt Расчёт по банку
+    AS -> AS : bank conversion +\n_format_bank_conversion_html()
+    AS --> GW-- : HTML (курс банка)
+  else Конвертация НБРБ
+    AS -> AS : _parse_amount_conversion_request\n+ _format_conversion_html()
+    AS --> GW-- : HTML (НБРБ)
+  else Таблица банков + RAG
+    AS -> AS : _format_currency_html()\n+ BankRAG.rank()
+    AS --> GW-- : HTML (таблица)
+  end
+  deactivate AS
+end
+
+caption Рисунок — Последовательность выбора типа ответа по курсам (Redis и логика ассистента)
+
+@enduml

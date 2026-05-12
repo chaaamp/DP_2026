@@ -1,0 +1,30 @@
+@startuml seq-algo-03-namerenie-klassifikator
+!include include-skinparams.puml
+
+title Алгоритм 3. Определение намерения и извлечение сущностей из текста
+
+autonumber
+
+participant "Вход:\nтекст запроса" as IN
+participant "Assistant" as AS
+participant "IntentClassifier\n(TF-IDF + логистическая\nрегрессия)" as IC
+participant "Правила\nEntityExtractor" as EX
+
+IN -> AS++ : сообщение пользователя
+
+AS -> IC++ : predict(текст)
+IC -> IC : векторизация TF-IDF,\nвероятности классов
+IC -> EX++ : extract(текст)
+EX --> IC-- : валюта, город,\nдата (если найдены)
+IC --> AS-- : intent, confidence,\nentities
+
+AS -> AS : эвристики:\nпохоже на курсы /\nна акции —\nпри необходимости\nскорректировать intent
+
+AS -> AS : слияние сущностей\nс недавней историей\nи профилем Redis
+
+AS --> IN : intent и сущности\nдля следующего шага\n(курсы / акции / …)
+deactivate AS
+
+caption Рисунок — Алгоритм определения намерения и обогащения сущностями
+
+@enduml

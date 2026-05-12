@@ -1,0 +1,55 @@
+@startuml sequence-assistant-service
+!include ../diploma/include-skinparams.puml
+
+title Assistant Service: алгоритм POST /chat
+
+autonumber
+
+participant "Клиент" as CL
+participant "Assistant\n(FastAPI)" as AS
+participant "IntentClassifier" as IC
+database "PostgreSQL" as PG
+database "Redis" as RD
+participant "BankRAG /\nформаттеры" as BR
+
+CL -> AS++ : POST /chat\n{message} + JWT
+
+AS -> AS : user_id из JWT\n(get_user_id)
+
+AS -> IC++ : predict(message)
+IC --> AS-- : intent, entities
+
+AS -> AS : коррекция intent:\n_looks_like_currency_question,\n_looks_like_offers_question
+
+AS -> PG++ : _load_recent_user_messages
+PG --> AS-- : история
+
+AS -> RD++ : _load_user_profile_context\n(HGETALL профиля)
+RD --> AS-- : словарь или {}
+
+AS -> AS : _merge_entities_with_history\n→ contextual_message
+
+alt currency_rate
+  AS -> RD++ : GET myfin:city:{slug}
+  RD --> AS-- : JSON / пусто
+  AS -> BR++ : курсы: таблица,\nRAG, конвертации
+  BR --> AS-- : HTML или plain
+else special_offers
+  AS -> PG++ : карты, BankOffer, поиск
+  PG --> AS-- : данные
+  AS -> AS : _format_offers → HTML
+else stocks / discounts /\nchat_history /\nclear_history
+  AS -> AS : соответствующий\n_format_*()
+else иное
+  AS -> AS : текст-подсказка
+end
+
+AS -> RD++ : _update_user_profile_context\n(HINCRBY …)
+RD --> AS-- : OK (или RedisError\nв лог)
+
+AS --> CL-- : AssistantChatResponse
+deactivate AS
+
+caption Рисунок — Последовательность работы Assistant Service (POST /chat)
+
+@enduml

@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 
 import redis.asyncio as redis
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.config import settings
@@ -17,6 +17,7 @@ from shared.models import BankOffer, CurrencyRate
 from shared.myfin_cities import label_for_slug
 
 from myfin_parser import build_city_payload, default_city_slugs, rates_to_db_rows
+from promotions_parser import fetch_and_parse_promotions
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -62,6 +63,26 @@ async def parse_and_store() -> None:
     cities = _cities_to_parse()
     r = redis.from_url(settings.redis_url, decode_responses=True)
     try:
+        promo_items = await fetch_and_parse_promotions()
+        async with AsyncSessionLocal() as session:
+            try:
+                await session.execute(delete(BankOffer).where(BankOffer.source == "bank_site"))
+                for p in promo_items:
+                    session.add(
+                        BankOffer(
+                            bank_name=p.bank_name,
+                            title=p.title,
+                            description=p.description,
+                            url=p.url,
+                            source=p.source,
+                        )
+                    )
+                await session.commit()
+                logger.info("Promotions saved: %s offers", len(promo_items))
+            except Exception:
+                await session.rollback()
+                raise
+
         for slug in cities:
             try:
                 payload = await build_city_payload(slug)

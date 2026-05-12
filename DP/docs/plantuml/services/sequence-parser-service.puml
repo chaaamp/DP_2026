@@ -1,0 +1,62 @@
+@startuml sequence-parser-service
+!include ../diploma/include-skinparams.puml
+
+title Parser Service: фоновый цикл и ручной запуск parse_and_store
+
+autonumber
+
+participant "asyncio /\nоператор" as OP
+participant "Parser Service" as PS
+participant "promotions_parser" as PP
+participant "myfin_parser" as MP
+participant "HTTP\n(банки, myfin.by)" as WEB
+database "PostgreSQL" as PG
+database "Redis" as RD
+
+== Lifespan при старте контейнера ==
+
+PS -> PS : init_db()
+PS -> PG++ : _seed_demo_offers\n(если BankOffer пуст)
+PG --> PS-- : commit
+PS -> PS : create_task(parser_loop)
+
+== Периодический цикл (parser_loop) ==
+
+OP -> PS++ : по таймауту:\nparse_and_store()
+
+PS -> PP++ : fetch_and_parse_promotions()
+PP -> WEB++ : HTTP
+WEB --> PP-- : HTML
+PP --> PS-- : список промо
+
+PS -> PG++ : DELETE BankOffer\nsource = bank_site
+PS -> PG : INSERT новых акций
+PG --> PS-- : commit
+
+loop каждый city slug
+  PS -> MP++ : build_city_payload(slug)
+  MP -> WEB++ : GET myfin
+  WEB --> MP-- : HTML
+  MP --> PS-- : payload dict
+
+  PS -> RD++ : SETEX myfin:city:{slug}\nJSON, TTL 3600
+  RD --> PS-- : OK
+
+  PS -> PS : rates_to_db_rows()
+  PS -> PG++ : INSERT CurrencyRate …
+  PG --> PS-- : commit
+end
+
+PS -> RD : aclose()
+deactivate PS
+
+== POST /parse/trigger (ручной запуск) ==
+
+OP -> PS++ : POST /parse/trigger
+PS -> PS : parse_and_store()\n(тот же пайплайн)
+PS --> OP-- : {ok, cities}
+deactivate PS
+
+caption Рисунок — Последовательность работы Parser Service
+
+@enduml

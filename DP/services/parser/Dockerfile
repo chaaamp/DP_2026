@@ -6,6 +6,7 @@ COPY shared /app/shared
 COPY services/parser/requirements.txt /app/requirements.txt
 COPY services/parser/main.py /app/main.py
 COPY services/parser/myfin_parser.py /app/myfin_parser.py
+COPY services/parser/promotions_parser.py /app/promotions_parser.py
 
 RUN pip install --no-cache-dir -r requirements.txt
 

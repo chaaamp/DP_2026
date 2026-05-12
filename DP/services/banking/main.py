@@ -1,16 +1,17 @@
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from jose import JWTError
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.database import get_session, init_db
-from shared.models import ChatHistory
-from shared.schemas import ChatHistoryAppend
+from shared.models import ChatHistory, UserCard
+from shared.schemas import ChatHistoryAppend, UserCardCreate, UserCardOut, UserCardsOut
 from shared.security import verify_user_token
 
 
@@ -83,4 +84,123 @@ async def clear_history(
     session: AsyncSession = Depends(get_session),
 ):
     await session.execute(delete(ChatHistory).where(ChatHistory.user_id == user_id))
+    return Response(status_code=204)
+
+
+@app.get("/cards", response_model=UserCardsOut)
+async def get_cards(
+    user_id: int = Depends(get_user_id),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(UserCard).where(UserCard.user_id == user_id).order_by(UserCard.created_at.desc())
+    )
+    rows = result.scalars().all()
+    return UserCardsOut(
+        cards=[
+            UserCardOut(
+                id=r.id,
+                bank_name=r.bank_name,
+                card_network=r.card_network,
+                card_type=r.card_type,
+                expires_at=r.expires_at,
+            )
+            for r in rows
+        ]
+    )
+
+
+@app.post("/cards", response_model=UserCardOut, status_code=201)
+async def add_card(
+    body: UserCardCreate,
+    user_id: int = Depends(get_user_id),
+    session: AsyncSession = Depends(get_session),
+):
+    card = UserCard(
+        user_id=user_id,
+        bank_name=body.bank_name.strip(),
+        card_network=body.card_network.strip(),
+        card_type=body.card_type.strip() if body.card_type else None,
+        expires_at=body.expires_at,
+    )
+    session.add(card)
+    await session.flush()
+    return UserCardOut(
+        id=card.id,
+        bank_name=card.bank_name,
+        card_network=card.card_network,
+        card_type=card.card_type,
+        expires_at=card.expires_at,
+    )
+
+
+@app.delete("/cards/{card_id}")
+async def delete_card(
+    card_id: int,
+    user_id: int = Depends(get_user_id),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(UserCard).where(UserCard.id == card_id, UserCard.user_id == user_id)
+    )
+    card = result.scalar_one_or_none()
+    if card is None:
+        raise HTTPException(status_code=404, detail="Card not found")
+    await session.delete(card)
+    return Response(status_code=204)
+
+
+@app.get("/cards/expiring-soon", response_model=UserCardsOut)
+async def get_expiring_cards(
+    only_unnotified: bool = Query(True),
+    user_id: int = Depends(get_user_id),
+    session: AsyncSession = Depends(get_session),
+):
+    today = date.today()
+    threshold = today + timedelta(days=62)
+    filters = [
+        UserCard.user_id == user_id,
+        UserCard.expires_at.is_not(None),
+        UserCard.expires_at >= today,
+        UserCard.expires_at <= threshold,
+    ]
+    if only_unnotified:
+        filters.append(
+            or_(
+                UserCard.expiry_notified_for.is_(None),
+                UserCard.expiry_notified_for != UserCard.expires_at,
+            )
+        )
+    result = await session.execute(select(UserCard).where(*filters).order_by(UserCard.expires_at.asc()))
+    rows = result.scalars().all()
+    return UserCardsOut(
+        cards=[
+            UserCardOut(
+                id=r.id,
+                bank_name=r.bank_name,
+                card_network=r.card_network,
+                card_type=r.card_type,
+                expires_at=r.expires_at,
+            )
+            for r in rows
+        ]
+    )
+
+
+@app.post("/cards/{card_id}/mark-expiry-notified", status_code=204)
+async def mark_expiry_notified(
+    card_id: int,
+    user_id: int = Depends(get_user_id),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(UserCard).where(UserCard.id == card_id, UserCard.user_id == user_id)
+    )
+    card = result.scalar_one_or_none()
+    if card is None:
+        raise HTTPException(status_code=404, detail="Card not found")
+    if card.expires_at is None:
+        raise HTTPException(status_code=400, detail="Card has no expiry date")
+    card.expiry_notified_for = card.expires_at
+    card.expiry_notified_at = datetime.now(timezone.utc)
     return Response(status_code=204)

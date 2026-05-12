@@ -1,0 +1,44 @@
+@startuml seq-algo-01-zapros-kursov
+!include include-skinparams.puml
+
+title Алгоритм 1. Сквозной сценарий: пользователь спрашивает курс валюты
+
+autonumber
+
+actor "Пользователь" as U
+participant "Telegram-бот" as TG
+participant "API Gateway" as GW
+participant "Assistant" as AS
+database "Redis" as RD
+database "PostgreSQL" as PG
+
+U -> TG : сообщение\n(например, «курс доллара в Минске»)
+TG -> GW++ : POST /assistant/chat\nAuthorization: Bearer …
+GW -> GW : проверка JWT
+GW -> AS++ : POST /chat
+
+AS -> PG++ : последние реплики\nпользователя (история)
+PG --> AS-- : список строк
+
+AS -> RD++ : профиль диалога\n(HGETALL)
+RD --> AS-- : типичный город /\nвалюта (если есть)
+
+AS -> AS : классификатор намерения\n+ слияние сущностей\nс историей
+
+AS -> RD++ : GET myfin:city:{город}
+RD --> AS-- : JSON курсов\nили пусто
+
+AS -> AS : таблица банков,\nпри необходимости RAG\nи конвертации
+
+AS -> RD++ : обновить счётчики\nпрофиля (HINCRBY)
+RD --> AS-- : OK
+
+AS --> GW-- : ответ (текст / HTML)
+deactivate AS
+GW --> TG-- : JSON
+deactivate GW
+TG -> U : сообщение в чате
+
+caption Рисунок — Алгоритм обработки запроса о курсе валюты (сквозной путь)
+
+@enduml

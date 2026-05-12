@@ -23,6 +23,10 @@ def detect_pair_focus(message: str, entities: dict[str, Any] | None = None) -> P
         return "USD"
 
     t = message.lower()
+    # Контекст из merge: «… | контекст: … валюта EUR»
+    m_ctx = re.search(r"\bвалюта\s+(usd|eur|rub)\b", t)
+    if m_ctx:
+        return str(m_ctx.group(1)).upper()  # type: ignore[return-value]
 
     if re.search(r"евро|\beur\b", t):
         return "EUR"

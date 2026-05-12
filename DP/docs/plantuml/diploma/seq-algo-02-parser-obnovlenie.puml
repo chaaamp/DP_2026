@@ -1,0 +1,41 @@
+@startuml seq-algo-02-parser-obnovlenie
+!include include-skinparams.puml
+
+title Алгоритм 2. Периодическое обновление акций и курсов (parser-service)
+
+autonumber
+
+participant "Планировщик /\nHTTP-триггер" as TR
+participant "Parser Service" as PS
+participant "Сайты банков" as WEB
+participant "myfin.by" as MF
+database "PostgreSQL" as PG
+database "Redis" as RD
+
+TR -> PS++ : запуск цикла\nили POST /parse/trigger
+
+PS -> WEB++ : загрузка страниц\nпромо-акций
+WEB --> PS-- : HTML
+
+PS -> PG++ : удалить старые\nакции (bank_site),\nвставить новые
+PG --> PS-- : commit
+
+loop по списку городов
+  PS -> MF++ : страница курсов\nгорода
+  MF --> PS-- : HTML
+
+  PS -> PS : разбор HTML,\nсбор JSON-пейлоада
+
+  PS -> RD++ : SETEX myfin:city:{slug}\nTTL 1 час
+  RD --> PS-- : OK
+
+  PS -> PG++ : INSERT строк\nCurrencyRate
+  PG --> PS-- : commit
+end
+
+PS --> TR : готово\n(лог / JSON)
+deactivate PS
+
+caption Рисунок — Алгоритм обновления справочника акций и кэша курсов по городам
+
+@enduml

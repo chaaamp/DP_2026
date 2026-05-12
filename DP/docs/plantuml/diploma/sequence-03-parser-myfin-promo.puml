@@ -1,0 +1,41 @@
+@startuml sequence-03-parser-myfin-promo
+!include include-skinparams.puml
+
+title Последовательность: парсер — акции и курсы по городам
+
+autonumber
+
+actor "Таймер /\nоператор" as TM
+participant "Parser Service" as PS
+participant "Внешние сайты\n(myfin, банки)" as WEB
+database "PostgreSQL" as PG
+database "Redis" as RD
+
+TM -> PS++ : POST /parse/trigger\nили таймаут цикла
+
+PS -> WEB++ : fetch_and_parse_promotions()
+WEB --> PS-- : HTML → список акций
+
+PS -> PG++ : DELETE BankOffer\nsource = bank_site
+PS -> PG : INSERT BankOffer (пакет)
+PG --> PS-- : COMMIT
+
+loop Каждый slug города
+  PS -> WEB++ : build_city_payload(slug)
+  WEB --> PS-- : HTML страницы курсов
+
+  PS -> PS : Разбор → JSON payload
+
+  PS -> RD++ : SETEX myfin:city:{slug}\nTTL 3600
+  RD --> PS-- : OK
+
+  PS -> PG++ : INSERT CurrencyRate\n(строки по банкам)
+  PG --> PS-- : COMMIT
+end
+
+PS --> TM-- : ok / лог
+deactivate PS
+
+caption Рисунок — Последовательность обновления акций и кэша курсов (Parser Service)
+
+@enduml

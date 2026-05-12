@@ -1,0 +1,34 @@
+@startuml sequence-07-special-offers-intent
+!include include-skinparams.puml
+
+title Последовательность: сценарий «спецпредложения» (эвристика + ответ)
+
+autonumber
+
+participant "API Gateway" as GW
+participant "Assistant Service" as AS
+database "PostgreSQL" as PG
+
+GW -> AS++ : POST /chat
+
+AS -> AS : IntentClassifier.predict()
+note right of AS
+  Если классификатор дал\nstocks / other /\nspecial_offers,
+  но текст похож на акции\n+ карта/банк —
+  intent := special_offers
+end note
+
+AS -> PG++ : SELECT карты пользователя\n(для фильтра по банкам)
+PG --> AS-- : список карт
+
+AS -> PG++ : SELECT / поиск BankOffer\n(семантика / правила)
+PG --> AS-- : предложения
+
+AS -> AS : _format_offers()\n→ HTML
+
+AS --> GW-- : reply_format = html
+deactivate AS
+
+caption Рисунок — Последовательность формирования ответа по спецпредложениям
+
+@enduml

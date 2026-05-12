@@ -1,0 +1,61 @@
+@startuml sequence-parser-myfin
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontColor #000000
+skinparam sequenceArrowColor #000000
+skinparam sequenceLifeLineBorderColor #000000
+skinparam participantBorderColor #000000
+skinparam actorBorderColor #000000
+skinparam participant {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam database {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam activation {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+
+title Обновление кэша курсов myfin и акций банков (Parser Service)
+
+autonumber
+
+actor "Таймер /\nоператор" as TM
+participant "Parser Service" as PS
+participant "Внешние сайты\n(myfin.by, банки)" as WEB
+database "PostgreSQL" as PG
+database "Redis" as RD
+
+TM -> PS++ : POST /parse/trigger\nили истечение\nинтервала PARSER_INTERVAL
+
+PS -> WEB++ : fetch_and_parse_promotions()
+WEB --> PS-- : HTML → список акций
+
+PS -> PG++ : DELETE BankOffer\nWHERE source = 'bank_site'
+PS -> PG : INSERT BankOffer\n(массовая вставка)
+PG --> PS-- : COMMIT
+
+loop Для каждого slug города\n(MYFIN_CITIES / default)
+  PS -> WEB++ : build_city_payload(slug)\nзагрузка страницы курсов
+  WEB --> PS-- : HTML таблиц
+
+  PS -> PS : Разбор DOM →\nJSON payload
+
+  PS -> RD++ : SETEX myfin:city:{slug}\nTTL 3600
+  RD --> PS-- : OK
+
+  PS -> PG++ : INSERT CurrencyRate\n(пары по банкам)
+  PG --> PS-- : COMMIT
+end
+
+PS --> TM-- : Лог «цикл завершён»\n/ HTTP {ok, cities}
+
+caption Рисунок — Диаграмма последовательности обновления данных парсером (акции и курсы по городам)
+
+@enduml

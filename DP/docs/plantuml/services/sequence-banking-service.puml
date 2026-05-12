@@ -1,0 +1,89 @@
+@startuml sequence-banking-service
+!include ../diploma/include-skinparams.puml
+
+title Banking Service: защищённые маршруты и доступ к PostgreSQL
+
+autonumber
+
+participant "Клиент\n(Gateway / бот)" as CL
+participant "Banking Service\n(FastAPI)" as BS
+database "PostgreSQL" as PG
+
+note over CL, BS
+  Все перечисленные маршруты,\nкроме смыслового различия,\nпроходят через Depends(get_user_id):\nverify_user_token(Authorization).\nПри ошибке — 401.
+end note
+
+== GET /chat/history ==
+
+CL -> BS++ : GET /chat/history + JWT
+BS -> BS : user_id := verify JWT
+BS -> PG++ : SELECT ChatHistory\nWHERE user_id
+PG --> BS-- : строки
+BS --> CL-- : 200 messages
+deactivate BS
+
+== POST /chat/history ==
+
+CL -> BS++ : POST … + JSON тела + JWT
+BS -> BS : user_id := verify JWT
+BS -> PG++ : INSERT user + assistant\n(ChatHistory)
+PG --> BS-- : commit (get_session)
+BS --> CL-- : 201 saved
+deactivate BS
+
+== DELETE /chat/history ==
+
+CL -> BS++ : DELETE … + JWT
+BS -> PG++ : DELETE ChatHistory\nWHERE user_id
+PG --> BS-- : commit
+BS --> CL-- : 204
+deactivate BS
+
+== GET /cards ==
+
+CL -> BS++ : GET /cards + JWT
+BS -> PG++ : SELECT UserCard\nWHERE user_id
+PG --> BS-- : список
+BS --> CL-- : 200 cards
+deactivate BS
+
+== POST /cards ==
+
+CL -> BS++ : POST /cards + JWT + body
+BS -> PG++ : INSERT UserCard,\nflush
+PG --> BS-- : commit
+BS --> CL-- : 201 UserCardOut
+deactivate BS
+
+== DELETE /cards/{id} ==
+
+CL -> BS++ : DELETE … + JWT
+BS -> PG++ : SELECT по id и user_id
+alt не найдено
+  BS --> CL : 404
+else найдено
+  BS -> PG : DELETE
+  PG --> BS-- : commit
+  BS --> CL-- : 204
+end
+deactivate BS
+
+== GET /cards/expiring-soon ==
+
+CL -> BS++ : GET + query only_unnotified + JWT
+BS -> PG++ : SELECT по диапазону\nдат и флагу уведомления
+PG --> BS-- : карты
+BS --> CL-- : 200
+deactivate BS
+
+== POST /cards/{id}/mark-expiry-notified ==
+
+CL -> BS++ : POST … + JWT
+BS -> PG++ : SELECT + UPDATE\nexpiry_notified_*
+PG --> BS-- : commit
+BS --> CL-- : 204
+deactivate BS
+
+caption Рисунок — Последовательность работы Banking Service (JWT и PostgreSQL)
+
+@enduml

@@ -1,0 +1,42 @@
+@startuml sequence-05-gateway-jwt-proxy
+!include include-skinparams.puml
+
+title Последовательность: API Gateway — JWT и проксирование
+
+autonumber
+
+actor "Клиент" as C
+participant "API Gateway" as GW
+participant "Микросервис" as MS
+
+alt Запрос OPTIONS
+  C -> GW++ : OPTIONS
+  GW -> GW : call_next (CORS)
+  GW --> C : ответ
+  deactivate GW
+
+else Публичный путь\n(/health, /docs, /auth/...)
+  C -> GW++ : GET/POST …
+  GW -> MS++ : прокси без JWT
+  MS --> GW-- : ответ
+  GW --> C : ответ
+  deactivate GW
+
+else Защищённый путь, JWT неверен
+  C -> GW++ : запрос + Authorization
+  GW -> GW : verify_user_token()
+  GW --> C : 401 Unauthorized
+  deactivate GW
+
+else Защищённый путь, JWT верен
+  C -> GW++ : запрос + Authorization
+  GW -> GW : verify_user_token()
+  GW -> MS++ : прокси с телом\nи заголовками
+  MS --> GW-- : ответ upstream
+  GW --> C : ответ клиенту
+  deactivate GW
+end
+
+caption Рисунок — Последовательность проверки JWT и проксирования на шлюзе
+
+@enduml

@@ -1,0 +1,90 @@
+@startuml sequence-currency-chat
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontColor #000000
+skinparam sequenceArrowColor #000000
+skinparam sequenceLifeLineBorderColor #000000
+skinparam participantBorderColor #000000
+skinparam actorBorderColor #000000
+skinparam noteBorderColor #000000
+skinparam participant {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam database {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam activation {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+
+title Запрос курса валюты и сохранение истории диалога
+
+autonumber
+
+actor "Пользователь" as U
+participant "Telegram-бот" as TG
+participant "API Gateway" as GW
+participant "Auth Service" as AU
+participant "Assistant Service" as AS
+database "PostgreSQL" as PG
+database "Redis" as RD
+participant "Banking Service" as BK
+
+activate TG
+U -> TG : Текст запроса\n(курс / отделения / конвертация)
+
+opt JWT отсутствует в памяти бота
+  TG -> GW++ : POST /auth/register\n{telegram_id, username?}
+  note right of GW : Публичный маршрут,\nJWT не требуется
+  GW -> AU++ : POST /auth/register
+  AU -> PG++ : SELECT / INSERT User
+  PG --> AU-- : запись пользователя
+  AU -> AU : create_access_token()
+  AU --> GW-- : 200 {access_token}
+  GW --> TG-- : JWT
+end
+
+TG -> GW++ : POST /assistant/chat\nAuthorization: Bearer JWT\nbody: {message}
+GW -> GW : verify_user_token()
+GW -> AS++ : POST /chat
+
+AS -> PG++ : SELECT последние N\nсообщений (ChatHistory)
+PG --> AS-- : история реплик
+
+AS -> AS : predict intent +\nmerge entities,\nprofile из Redis
+
+AS -> RD++ : GET myfin:city:{slug}
+alt Кэш найден
+  RD --> AS-- : JSON (nbrb, banks)
+  AS -> AS : HTML-ответ,\nRAG / конвертация
+else Кэш пуст / ошибка Redis
+  RD --> AS-- : null
+  AS -> AS : plain: нет данных\nв кэше
+end
+
+AS --> GW-- : AssistantChatResponse
+GW --> TG-- : JSON
+
+TG -> GW++ : POST /banking/chat/history\nBearer JWT
+GW -> BK++ : POST chat/history
+BK -> PG++ : INSERT user +\nassistant сообщения
+PG --> BK-- : OK
+BK --> GW-- : 201 Created
+GW --> TG-- : ответ шлюза
+
+TG -> U : Сообщение(я) в Telegram\n(HTML при необходимости)
+deactivate TG
+
+caption Рисунок — Диаграмма последовательности запроса курса валюты и сохранения истории чата
+
+@enduml

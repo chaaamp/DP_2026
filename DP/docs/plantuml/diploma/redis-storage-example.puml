@@ -1,0 +1,59 @@
+@startuml redis-storage-example
+!include include-skinparams.puml
+
+title Пример организации данных в Redis (кэш курсов и профиль диалога)
+
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+
+rectangle "Redis" as RD {
+
+  rectangle "Ключ: myfin:city:minsk\nтип: STRING, TTL = 3600 с" as K1 #FFFFFF
+  note right of K1
+    Значение — одна JSON-строка (фрагмент):
+    {
+      "city_slug": "minsk",
+      "fetched_at": "2026-05-09T12:00:00+00:00",
+      "nbrb": { "USD/BYN": {"buy":"…","sell":"…"}, … },
+      "banks": [
+        {
+          "name": "Примербанк",
+          "alias": "primer",
+          "usd": {"buy":"3.20","sell":"3.25"},
+          "eur": {"buy":"3.50","sell":"3.55"},
+          "rub100": {"buy":"3.10","sell":"3.15"},
+          "branches": [ {"address": "пр. Независимости, 1"} ]
+        }
+      ],
+      "meta": { "banks_count": 15, … }
+    }
+    Запись выполняет Parser Service; читает Assistant.
+  end note
+
+  rectangle "Ключ: assistant:user_profile:7\nтип: HASH, TTL = 90 суток (после обновления)" as K2 #FFFFFF
+  note right of K2
+    Поля хэша — счётчики предпочтений:
+    city::minsk  →  12
+    city::grodno →   3
+    cur::USD     →   9
+    cur::EUR     →   4
+    side::buy    →   6
+    side::sell   →   2
+    При ответе Assistant выбирает город, валюту и «сторону»
+    сделки с максимальным счётчиком, если в текущем
+    сообщении сущности не заданы явно.
+  end note
+}
+
+caption Рисунок — Пример хранения данных в Redis
+
+@enduml

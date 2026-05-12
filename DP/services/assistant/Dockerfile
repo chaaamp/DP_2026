@@ -6,6 +6,7 @@ COPY shared /app/shared
 COPY services/assistant/requirements.txt /app/requirements.txt
 COPY services/assistant/main.py /app/main.py
 COPY services/assistant/intent_classifier.py /app/intent_classifier.py
+COPY services/assistant/rag.py /app/rag.py
 
 RUN pip install --no-cache-dir -r requirements.txt
 

@@ -1,0 +1,49 @@
+@startuml sequence-06-telegram-text-routing
+!include include-skinparams.puml
+
+title Последовательность: маршрутизация входящего текста в Telegram-боте
+
+autonumber
+
+actor "Пользователь" as U
+participant "Telegram-бот" as TG
+participant "API Gateway" as GW
+participant "Assistant /\nBanking" as API
+
+U -> TG++ : Текст или кнопка
+
+opt Мастер /add_card\n(шаги 1–4)
+  TG -> U : Вопрос мастера
+  deactivate TG
+end
+
+opt Кнопка «Главное меню»\n/ приветствие / «Помощь»
+  TG -> U : Локальный ответ UI
+  deactivate TG
+end
+
+opt Кнопка «Мои карты» /\n«Очистить историю»
+  TG -> GW++ : HTTP + JWT
+  GW -> API++ : Banking API
+  API --> GW-- : данные
+  GW --> TG-- : JSON
+  TG -> U : Сообщение
+  deactivate TG
+end
+
+opt Текст → запрос к ассистенту
+  TG -> GW++ : POST /assistant/chat
+  GW -> API++ : Assistant
+  API --> GW-- : ответ
+  GW --> TG-- : JSON
+  TG -> GW++ : POST /banking/chat/history
+  GW -> API++ : сохранение
+  API --> GW-- : 201
+  GW --> TG-- : OK
+  TG -> U : Части ответа
+  deactivate TG
+end
+
+caption Рисунок — Последовательность обработки текста и кнопок в Telegram-боте
+
+@enduml

@@ -52,6 +52,20 @@ def city_url(slug: str) -> str:
     return f"{MYFIN_BASE}/currency/{slug}"
 
 
+def _city_phrases(label: str) -> list[str]:
+    base = re.sub(r"\s+", " ", label.strip().lower())
+    if not base:
+        return []
+    out = {base}
+    if base.endswith("ск"):
+        out.add(base + "е")
+    if base.endswith("ль"):
+        out.add(base[:-1] + "е")
+    if base.endswith("ь"):
+        out.add(base[:-1] + "и")
+    return sorted(out)
+
+
 async def fetch_text(url: str, timeout_sec: float = 35.0) -> str:
     timeout = aiohttp.ClientTimeout(total=timeout_sec)
     async with aiohttp.ClientSession(headers=DEFAULT_HEADERS, timeout=timeout) as session:
@@ -64,6 +78,50 @@ async def fetch_text(url: str, timeout_sec: float = 35.0) -> str:
             raise RuntimeError("Request timeout") from None
         except aiohttp.ClientError as e:
             raise RuntimeError(f"Network error: {e}") from None
+
+
+def discover_city_entries(html: str) -> list[tuple[str, str]]:
+    soup = BeautifulSoup(html, "lxml")
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for a in soup.select("a[href]"):
+        href = (a.get("href") or "").strip()
+        m = re.match(r"^/currency/([a-z][a-z0-9-]{1,50})/?$", href)
+        if not m:
+            continue
+        slug = m.group(1).lower()
+        if slug in {"converter", "archive"}:
+            continue
+        text = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+        if len(text) < 2:
+            continue
+        if slug in seen:
+            continue
+        seen.add(slug)
+        out.append((slug, text))
+    return out
+
+
+async def discover_city_slugs_and_phrases() -> tuple[list[str], dict[str, str]]:
+    urls = [f"{MYFIN_BASE}/currency", city_url("minsk")]
+    entries: dict[str, str] = {}
+    for url in urls:
+        try:
+            html = await fetch_text(url)
+            for slug, label in discover_city_entries(html):
+                entries.setdefault(slug, label)
+        except Exception as e:
+            logger.warning("City discovery failed on %s: %s", url, e)
+    if not entries:
+        slugs = default_city_slugs()
+        phrases: dict[str, str] = {}
+        return slugs, phrases
+    slugs = sorted(entries.keys())
+    phrase_map: dict[str, str] = {}
+    for slug, label in entries.items():
+        for phrase in _city_phrases(label):
+            phrase_map.setdefault(phrase, slug)
+    return slugs, phrase_map
 
 
 def _float_from_cell(td: Tag | None) -> float | None:

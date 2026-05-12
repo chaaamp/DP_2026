@@ -1,0 +1,31 @@
+@startuml seq-algo-05-aktsii-po-kartam
+!include include-skinparams.puml
+
+title Алгоритм 5. Подбор акций с учётом карт пользователя и семантики запроса
+
+autonumber
+
+participant "Assistant" as AS
+database "PostgreSQL" as PG
+participant "Скоринг\n(TF-IDF + правила)" as SC
+
+AS -> AS : выбрано намерение\n«спецпредложения»
+
+AS -> PG++ : карты пользователя\n(UserCard)
+PG --> AS-- : банки и типы карт
+
+AS -> PG++ : актуальные записи\nBankOffer
+PG --> AS-- : список акций
+
+AS -> SC++ : тексты акций,\nзапрос, подсказки\nиз карт
+SC -> SC : косинусная близость\nзапроса к описаниям\n(при успехе)
+
+SC -> SC : правила по совпадению\nбанка с картами\nи прочие эвристики
+
+SC --> AS-- : упорядоченный\nнабор офферов
+
+AS -> AS : сбор HTML-ответа\nдля Telegram (reply_format)
+
+caption Рисунок — Алгоритм формирования ответа по банковским акциям
+
+@enduml
